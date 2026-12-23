@@ -1,0 +1,81 @@
+name: MT-4 system image
+
+# Builds Linux for the MT-4 from scratch and stores it in mt4-buildroot for the
+# release workflow. Needed once after each change to the image sources. Takes a
+# few hours, so it is started by hand. As in release.yml, the log and the
+# results are private.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mt4-image
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    environment: release
+    steps:
+      - id: read
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: cornera-org
+          repositories: mt4-buildroot
+          permission-contents: read
+
+      - uses: actions/checkout@v7
+        with:
+          repository: cornera-org/mt4-buildroot
+          token: ${{ steps.read.outputs.token }}
+          path: ci
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - name: Fetch the image sources
+        id: sources
+        env:
+          GH_TOKEN: ${{ steps.read.outputs.token }}
+        run: |
+          mkdir -p cornera
+          ci/scripts/ci/quiet.sh checkout ci/scripts/ci/checkout.sh cornera --image
+          key=$(cornera/system/mt4-buildroot/scripts/image-archive.sh key)
+          if gh release view "image-$key" --repo cornera-org/mt4-buildroot >/dev/null 2>&1; then
+            echo "::notice::This image is stored already"
+          else
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        if: steps.sources.outputs.build
+        run: |
+          ci/scripts/ci/quiet.sh tools ci/scripts/ci/tools.sh image
+          ci/scripts/ci/quiet.sh image ci/scripts/ci/image.sh cornera
+
+      # A token lasts an hour, so this one is made after the build.
+      - id: write
+        if: (success() || failure()) && steps.sources.outputs.build
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: cornera-org
+          repositories: mt4-buildroot
+          permission-contents: write
+
+      - name: Store the image
+        if: steps.sources.outputs.build
+        env:
+          GH_TOKEN: ${{ steps.write.outputs.token }}
+        run: ci/scripts/ci/quiet.sh store cornera/system/mt4-buildroot/scripts/image-archive.sh push
+
+      - name: Keep the log
+        if: failure() && steps.write.outputs.token
+        env:
+          GH_TOKEN: ${{ steps.write.outputs.token }}
+        run: ci/scripts/ci/keep-logs.sh
