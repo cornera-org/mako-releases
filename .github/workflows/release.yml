@@ -14,7 +14,7 @@ on:
       notes:
         description: What is new, for the phone app. Separate the lines with ;
       refs:
-        description: "Other versions than the latest, for example: mako-gui=my-branch core-app-master=v1.3.0"
+        description: "Other versions than the latest, for example: mako-gui=my-branch mako-hub=v1.3.0"
       draft:
         description: Draft (do not offer it to anyone yet)
         type: boolean
@@ -43,7 +43,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: core-app-logger,core-app-master,core-fw-mgmt,mako-buildroot,mako-gui,mako-recovery,mako-releases,rpc
+          repositories: mako-buildroot,mako-gui,mako-hub,mako-logger,mako-mcu,mako-recovery,mako-releases,mako-rpc
           permission-contents: read
 
       - name: Check the version
