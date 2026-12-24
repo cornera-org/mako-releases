@@ -1,6 +1,6 @@
-name: MT-4 system image
+name: Mako system image
 
-# Builds Linux for the MT-4 from scratch and stores it in mt4-buildroot for the
+# Builds Linux for the Mako from scratch and stores it in mako-buildroot for the
 # release workflow. Needed once after each change to the image sources. Takes a
 # few hours, so it is started by hand. As in release.yml, the log and the
 # results are private.
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mt4-image
+  group: mako-image
 
 jobs:
   image:
@@ -26,12 +26,12 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: mt4-buildroot
+          repositories: mako-buildroot
           permission-contents: read
 
       - uses: actions/checkout@v7
         with:
-          repository: cornera-org/mt4-buildroot
+          repository: cornera-org/mako-buildroot
           token: ${{ steps.read.outputs.token }}
           path: ci
           persist-credentials: false
@@ -44,8 +44,8 @@ jobs:
         run: |
           mkdir -p cornera
           ci/scripts/ci/quiet.sh checkout ci/scripts/ci/checkout.sh cornera --image
-          key=$(cornera/system/mt4-buildroot/scripts/image-archive.sh key)
-          if gh release view "image-$key" --repo cornera-org/mt4-buildroot >/dev/null 2>&1; then
+          key=$(cornera/system/mako-buildroot/scripts/image-archive.sh key)
+          if gh release view "image-$key" --repo cornera-org/mako-buildroot >/dev/null 2>&1; then
             echo "::notice::This image is stored already"
           else
             echo "build=yes" >> "$GITHUB_OUTPUT"
@@ -65,14 +65,14 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: mt4-buildroot
+          repositories: mako-buildroot
           permission-contents: write
 
       - name: Store the image
         if: steps.sources.outputs.build
         env:
           GH_TOKEN: ${{ steps.write.outputs.token }}
-        run: ci/scripts/ci/quiet.sh store cornera/system/mt4-buildroot/scripts/image-archive.sh push
+        run: ci/scripts/ci/quiet.sh store cornera/system/mako-buildroot/scripts/image-archive.sh push
 
       - name: Keep the log
         if: failure() && steps.write.outputs.token

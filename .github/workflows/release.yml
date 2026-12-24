@@ -1,8 +1,8 @@
-name: MT-4 release
+name: Mako release
 
 # Builds and signs a release and publishes the update files here, where the
 # phone app reads them. The sources are private, and so is the build output:
-# this log is public, so a failed build keeps its log in mt4-buildroot.
+# this log is public, so a failed build keeps its log in mako-buildroot.
 # No caches for the same reason, other than the public Arm compiler.
 
 on:
@@ -14,19 +14,19 @@ on:
       notes:
         description: What is new, for the phone app. Separate the lines with ;
       refs:
-        description: "Other versions than the latest, for example: mt4-gui=my-branch core-app-master=v1.3.0"
+        description: "Other versions than the latest, for example: mako-gui=my-branch core-app-master=v1.3.0"
       draft:
         description: Draft (do not offer it to anyone yet)
         type: boolean
         default: true
 
-run-name: MT-4 release ${{ inputs.version }}${{ inputs.draft && ' (draft)' || '' }}
+run-name: Mako release ${{ inputs.version }}${{ inputs.draft && ' (draft)' || '' }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: mt4-release
+  group: mako-release
 
 env:
   VERSION: ${{ inputs.version }}
@@ -43,7 +43,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: core-app-logger,core-app-master,core-fw-mgmt,mt4-buildroot,mt4-gui,mt4-recovery,mt4-releases,rpc
+          repositories: core-app-logger,core-app-master,core-fw-mgmt,mako-buildroot,mako-gui,mako-recovery,mako-releases,rpc
           permission-contents: read
 
       - name: Check the version
@@ -52,13 +52,13 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
             { echo "::error::Not a version: $VERSION"; exit 1; }
-          if gh api "repos/cornera-org/mt4-releases/releases/tags/v$VERSION" --silent 2>/dev/null; then
+          if gh api "repos/cornera-org/mako-releases/releases/tags/v$VERSION" --silent 2>/dev/null; then
             echo "::error::Version $VERSION is published already"; exit 1
           fi
 
       - uses: actions/checkout@v7
         with:
-          repository: cornera-org/mt4-buildroot
+          repository: cornera-org/mako-buildroot
           token: ${{ steps.read.outputs.token }}
           path: ci
           persist-credentials: false
@@ -104,7 +104,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: mt4-buildroot,mt4-releases
+          repositories: mako-buildroot,mako-releases
           permission-contents: write
 
       - name: Publish
