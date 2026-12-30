@@ -1,0 +1,161 @@
+name: Phone app
+
+# Builds the phone app and sends it to Google Play and TestFlight. As in
+# release.yml, the sources are private, so the log and the results are too.
+# How it works: docs/releases.md in the repository of the app.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Send it to the stores. Otherwise it only tries to build.
+        type: boolean
+        default: false
+      platform:
+        description: For
+        type: choice
+        options: [both, android, ios]
+      track:
+        description: Track of Google Play
+        type: choice
+        options: [internal, alpha, production]
+      notes:
+        description: What is new, for our own list of releases
+      ref:
+        description: Branch, tag or commit of the app
+        default: master
+
+run-name: Phone app, ${{ inputs.platform }}${{ inputs.publish && ' (publish)' || ' (try)' }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-app
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platform == 'both' && '["android", "ios"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    environment: release
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      KIND: ${{ matrix.platform == 'ios' && 'ipa' || 'aab' }}
+    steps:
+      - id: read
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: cornera-org
+          repositories: app,mako-buildroot,mako-rpc
+          permission-contents: read
+
+      - uses: actions/checkout@v7
+        with:
+          repository: cornera-org/app
+          ref: ${{ inputs.ref }}
+          token: ${{ steps.read.outputs.token }}
+          path: app
+          persist-credentials: false
+          submodules: true
+      - uses: actions/checkout@v7
+        with:
+          repository: cornera-org/mako-buildroot
+          token: ${{ steps.read.outputs.token }}
+          path: ci
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: app/.nvmrc
+          package-manager-cache: false
+      - if: matrix.platform == 'android'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Check the version
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ steps.read.outputs.token }}
+        run: app/scripts/ci/record.sh "$KIND" check
+
+      - name: Install
+        working-directory: app
+        run: |
+          corepack enable
+          ../ci/scripts/ci/quiet.sh install yarn install --immutable
+      - name: Test
+        working-directory: app
+        run: ../ci/scripts/ci/quiet.sh test yarn test
+
+      - name: Build for Google Play
+        if: matrix.platform == 'android'
+        run: |
+          name=$(app/scripts/ci/record.sh aab)
+          ci/scripts/ci/quiet.sh build app/scripts/ci/android.sh "out/$name"
+
+      - name: Sign
+        if: matrix.platform == 'android' && inputs.publish
+        env:
+          PLAY_UPLOAD_KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+        run: ci/scripts/ci/quiet.sh sign app/scripts/ci/sign-android.sh out/*.aab
+
+      - name: Send it to Google Play
+        if: matrix.platform == 'android' && inputs.publish
+        env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          TRACK: ${{ inputs.track }}
+        run: |
+          build=$(node -p 'require("./app/scripts/release-info").releaseInfo("android").build')
+          ci/scripts/ci/quiet.sh submit python3 -I app/scripts/ci/submit-play.py out/*.aab "$build" "$TRACK"
+
+      - name: Build for the App Store
+        if: matrix.platform == 'ios' && !inputs.publish
+        run: ci/scripts/ci/quiet.sh build app/scripts/ci/ios.sh check
+
+      - name: Build, sign and send it to TestFlight
+        if: matrix.platform == 'ios' && inputs.publish
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROFILE: ${{ secrets.APPLE_PROFILE }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          name=$(app/scripts/ci/record.sh ipa)
+          ci/scripts/ci/quiet.sh build app/scripts/ci/ios.sh upload "out/$name"
+
+      # A token lasts an hour, so this one is made after the build.
+      - id: write
+        if: failure() || (success() && inputs.publish)
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: cornera-org
+          repositories: app,mako-buildroot
+          permission-contents: write
+
+      - name: Keep it
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ steps.write.outputs.token }}
+          NOTES: ${{ inputs.notes }}
+        run: ci/scripts/ci/quiet.sh record app/scripts/ci/record.sh out/* "$NOTES"
+
+      - name: Keep the log
+        if: failure() && steps.write.outputs.token
+        env:
+          GH_TOKEN: ${{ steps.write.outputs.token }}
+        run: ci/scripts/ci/keep-logs.sh

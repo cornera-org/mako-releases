@@ -1,0 +1,105 @@
+name: Phone app update
+
+# Sends new screens and texts to the phone apps that people have, without the
+# stores. How it works: docs/releases.md in the repository of the app.
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: What changed
+        required: true
+      channel:
+        description: production is for the apps from the stores, preview for our own
+        type: choice
+        options: [preview, production]
+      platform:
+        description: For
+        type: choice
+        options: [all, android, ios]
+      dry_run:
+        description: Only try it
+        type: boolean
+        default: false
+      ref:
+        description: Branch, tag or commit of the app
+        default: master
+
+run-name: Phone app update for ${{ inputs.channel }}${{ inputs.dry_run && ' (try)' || '' }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-app-update
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    steps:
+      - id: read
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: cornera-org
+          repositories: app,mako-buildroot,mako-rpc
+          permission-contents: read
+
+      - uses: actions/checkout@v7
+        with:
+          repository: cornera-org/app
+          ref: ${{ inputs.ref }}
+          token: ${{ steps.read.outputs.token }}
+          path: app
+          persist-credentials: false
+          submodules: true
+      - uses: actions/checkout@v7
+        with:
+          repository: cornera-org/mako-buildroot
+          token: ${{ steps.read.outputs.token }}
+          path: ci
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: app/.nvmrc
+          package-manager-cache: false
+      - name: Install
+        working-directory: app
+        run: |
+          corepack enable
+          ../ci/scripts/ci/quiet.sh install yarn install --immutable
+      - name: Test
+        working-directory: app
+        run: ../ci/scripts/ci/quiet.sh test yarn test
+
+      - name: Send it
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GH_TOKEN: ${{ steps.read.outputs.token }}
+          CHANNEL: ${{ inputs.channel }}
+          PLATFORM: ${{ inputs.platform }}
+          MESSAGE: ${{ inputs.message }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          ci/scripts/ci/quiet.sh update app/scripts/ci/update.sh "$CHANNEL" "$PLATFORM" "$MESSAGE" \
+            ${DRY_RUN:+"$DRY_RUN"}
+
+      - id: write
+        if: failure()
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: cornera-org
+          repositories: mako-buildroot
+          permission-contents: write
+      - name: Keep the log
+        if: failure() && steps.write.outputs.token
+        env:
+          GH_TOKEN: ${{ steps.write.outputs.token }}
+        run: ci/scripts/ci/keep-logs.sh
