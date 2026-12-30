@@ -13,10 +13,12 @@ on:
         description: production is for the apps from the stores, preview for our own
         type: choice
         options: [preview, production]
+        default: preview
       platform:
         description: For
         type: choice
         options: [all, android, ios]
+        default: all
       dry_run:
         description: Only try it
         type: boolean
