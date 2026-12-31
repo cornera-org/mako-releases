@@ -55,7 +55,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: app,mako-buildroot,mako-rpc,mako-tracks
+          repositories: app,mako-buildroot,mako-rpc
           permission-contents: read
 
       - uses: actions/checkout@v7
@@ -65,7 +65,25 @@ jobs:
           token: ${{ steps.read.outputs.token }}
           path: app
           persist-credentials: false
-          submodules: true
+      - id: submodules
+        run: |
+          for name in rpc tracks; do
+            echo "$name=$(git -C app rev-parse "HEAD:submodules/$name")"
+          done >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: cornera-org/mako-rpc
+          ref: ${{ steps.submodules.outputs.rpc }}
+          token: ${{ steps.read.outputs.token }}
+          path: app/submodules/rpc
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: cornera-org/mako-tracks
+          ref: ${{ steps.submodules.outputs.tracks }}
+          ssh-key: ${{ secrets.TRACKS_READ_KEY }}
+          path: app/submodules/tracks
+          persist-credentials: false
           lfs: true
       - uses: actions/checkout@v7
         with:

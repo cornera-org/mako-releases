@@ -43,7 +43,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: mako-buildroot,mako-gui,mako-hub,mako-logger,mako-mcu,mako-recovery,mako-releases,mako-rpc,mako-tracks
+          repositories: mako-buildroot,mako-gui,mako-hub,mako-logger,mako-mcu,mako-recovery,mako-releases,mako-rpc
           permission-contents: read
 
       - name: Check the version
@@ -67,6 +67,7 @@ jobs:
       - name: Fetch the repositories
         env:
           GH_TOKEN: ${{ steps.read.outputs.token }}
+          TRACKS_KEY: ${{ secrets.TRACKS_READ_KEY }}
           REFS: ${{ inputs.refs }}
         run: |
           mkdir -p cornera
