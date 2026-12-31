@@ -47,7 +47,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: app,mako-buildroot,mako-rpc
+          repositories: app,mako-buildroot,mako-rpc,mako-tracks
           permission-contents: read
 
       - uses: actions/checkout@v7
@@ -58,6 +58,7 @@ jobs:
           path: app
           persist-credentials: false
           submodules: true
+          lfs: true
       - uses: actions/checkout@v7
         with:
           repository: cornera-org/mako-buildroot
