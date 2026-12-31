@@ -43,7 +43,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: cornera-org
-          repositories: mako-buildroot,mako-gui,mako-hub,mako-logger,mako-mcu,mako-recovery,mako-releases,mako-rpc
+          repositories: mako-buildroot,mako-gui,mako-hub,mako-logger,mako-mcu,mako-recovery,mako-releases,mako-rpc,mako-tracks
           permission-contents: read
 
       - name: Check the version
